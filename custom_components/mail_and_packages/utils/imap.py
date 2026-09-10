@@ -279,7 +279,7 @@ def clean_search_string(val: str) -> str:
         return ""
     normalized = unicodedata.normalize("NFKD", val)
     cleaned = normalized.encode("ascii", "ignore").decode("ascii")
-    return cleaned.replace('"', "").replace(":", "").strip()
+    return cleaned.replace('"', "").strip()
 
 
 def _build_address_clause(
