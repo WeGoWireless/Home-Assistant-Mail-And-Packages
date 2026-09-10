@@ -298,13 +298,12 @@ def _build_address_clause(
         )
 
     if len(address) == 1:
-        return f'FROM "{address[0]}"'
+        return f'HEADER FROM "{address[0]}"'
 
-    joined = '" FROM "'.join(address)
+    parts = [f'HEADER FROM "{a}"' for a in address]
     or_prefix = " ".join(["OR"] * (len(address) - 1))
-    return (
-        f'({or_prefix} FROM "{joined}")' if is_yahoo else f'{or_prefix} FROM "{joined}"'
-    )
+    joined = " ".join(parts)
+    return f"({or_prefix} {joined})" if is_yahoo else f"{or_prefix} {joined}"
 
 
 def _build_subject_clause(subject: str | list[str] = "", is_yahoo: bool = False) -> str:
