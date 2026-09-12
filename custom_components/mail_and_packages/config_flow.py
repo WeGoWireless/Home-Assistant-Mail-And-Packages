@@ -1574,6 +1574,7 @@ class MailAndPackagesOptionsFlow(config_entries.OptionsFlow):
                     CONF_GENERIC_CUSTOM_IMG_FILE,
                     CONF_POST_DE_CUSTOM_IMG_FILE,
                     CONF_ALLOW_FORWARDED_EMAILS,
+                    CONF_EXCHANGE_MODE,
                     CONF_FORWARDED_EMAILS,
                     CONF_FORWARDING_HEADER,
                     CONF_AMAZON_FWDS,

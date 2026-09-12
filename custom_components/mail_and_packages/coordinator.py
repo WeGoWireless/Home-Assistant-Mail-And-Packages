@@ -166,6 +166,8 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         """Fetch data."""
         start = monotonic()
+        scan_attempt = datetime.datetime.now(datetime.UTC)
+
         try:
             async with asyncio.timeout(self.timeout):
                 try:
@@ -179,32 +181,64 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                         self.config["oauth_token"] = oauth_token
 
                     data = await self.process_emails(self.hass, config)
+
                 except ConfigEntryAuthFailed:
                     raise
+
                 except Exception as error:
                     _LOGGER.error("Problem updating sensors: %s", error)
+
                     if self._data:
+                        self._data["imap_health"] = "Error"
+                        self._data["last_imap_check"] = scan_attempt
+                        self._data["imap_scan_duration"] = round(
+                            monotonic() - start, 2
+                        )
+                        self._data["imap_last_error"] = str(error)
                         return self._data
+
                     raise UpdateFailed(error) from error
 
                 if data:
+                    finished = datetime.datetime.now(datetime.UTC)
+
+                    data["imap_health"] = "Connected"
+                    data["last_imap_check"] = scan_attempt
+                    data["last_successful_imap_scan"] = finished
+                    data["imap_scan_duration"] = round(monotonic() - start, 2)
+                    data["imap_last_error"] = None
+
                     self._data = data
                     await self._binary_sensor_update()
+
                 return self._data
+
         except TimeoutError:
+            duration = round(monotonic() - start, 2)
+
             _LOGGER.error(
-                "Mail and Packages scan exceeded its %.0fs time budget (elapsed %.1fs). "
-                "This budget covers the ENTIRE scan (login plus every per-carrier IMAP "
-                "search), not just connecting. Increase the scan time limit in the "
-                "integration options, or reduce the mailbox size searched (use a "
-                "dedicated folder), the days-back window, or the number of enabled "
-                "carriers.",
+                "Mail and Packages scan exceeded its %.0fs time budget "
+                "(elapsed %.1fs). This budget covers the ENTIRE scan "
+                "(login plus every per-carrier IMAP search), not just "
+                "connecting. Increase the scan time limit in the integration "
+                "options, or reduce the mailbox size searched, the days-back "
+                "window, or the number of enabled carriers.",
                 self.timeout,
-                monotonic() - start,
+                duration,
             )
+
             if self._data:
+                self._data["imap_health"] = "Error"
+                self._data["last_imap_check"] = scan_attempt
+                self._data["imap_scan_duration"] = duration
+                self._data["imap_last_error"] = (
+                    f"Scan exceeded {self.timeout:.0f}s time budget"
+                )
                 return self._data
-            raise UpdateFailed("Scan timed out and no prior data available") from None
+
+            raise UpdateFailed(
+                "Scan timed out and no prior data available"
+            ) from None
 
     async def process_emails(self, hass: HomeAssistant, config: dict) -> dict:
         """Process emails and update sensors."""

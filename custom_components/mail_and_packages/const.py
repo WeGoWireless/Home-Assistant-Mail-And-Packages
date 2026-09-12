@@ -12,7 +12,7 @@ from .entity import MailandPackagesBinarySensorEntityDescription
 
 DOMAIN = "mail_and_packages"
 DOMAIN_DATA = f"{DOMAIN}_data"
-VERSION = "0.0.0-dev"  # Now updated by release workflow
+VERSION = "0.5.32-wego.1"
 ISSUE_URL = "http://github.com/moralmunky/Home-Assistant-Mail-And-Packages"
 PLATFORM = "sensor"
 PLATFORMS = ["binary_sensor", "camera", "sensor"]
@@ -330,8 +330,7 @@ SENSOR_DATA = {
     },
     "usps_delivering": {
         "email": ["auto-reply@usps.com", "auto-reply@tracking.usps.com"],
-        "subject": ["Expected Delivery on", "Out for Delivery"],
-        "body": ["Your item is out for delivery"],
+        "subject": ["Expected Delivery on", "Expected Delivery by", "Out for Delivery"],
     },
     "usps_exception": {
         "email": ["auto-reply@usps.com", "auto-reply@tracking.usps.com"],

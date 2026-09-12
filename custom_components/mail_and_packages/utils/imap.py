@@ -291,17 +291,32 @@ def _build_address_clause(
     is_exchange: bool = False,
 ) -> str:
     """Build FROM / HEADER address search clause."""
+
+    # Microsoft Exchange 2013 does not reliably match the IMAP FROM
+    # search criterion. HEADER FROM performs the expected substring
+    # match against the actual From: header.
+    direct_parts = (
+        [f'HEADER FROM "{a}"' for a in address]
+        if is_exchange
+        else [f'FROM "{a}"' for a in address]
+    )
+
     if header:
         if is_exchange:
-            parts = [f'OR HEADER "{header}" "{a}" FROM "{a}"' for a in address]
+            parts = [
+                f'OR HEADER "{header}" "{a}" HEADER FROM "{a}"'
+                for a in address
+            ]
             if len(parts) == 1:
                 return parts[0]
+
             or_prefix = " ".join(["OR"] * (len(parts) - 1))
             return f"{or_prefix} {' '.join(parts)}"
 
         parts = [f'(OR HEADER "{header}" "{a}" FROM "{a}")' for a in address]
         if len(parts) == 1:
             return parts[0]
+
         or_prefix = " ".join(["OR"] * (len(parts) - 1))
         return (
             f"({or_prefix} {' '.join(parts)})"
@@ -309,14 +324,13 @@ def _build_address_clause(
             else f"{or_prefix} {' '.join(parts)}"
         )
 
-    if len(address) == 1:
-        return f'FROM "{address[0]}"'
+    if len(direct_parts) == 1:
+        return direct_parts[0]
 
-    parts = [f'FROM "{a}"' for a in address]
-    or_prefix = " ".join(["OR"] * (len(address) - 1))
-    joined = " ".join(parts)
+    or_prefix = " ".join(["OR"] * (len(direct_parts) - 1))
+    joined = " ".join(direct_parts)
+
     return f"({or_prefix} {joined})" if is_yahoo else f"{or_prefix} {joined}"
-
 
 def _build_subject_clause(subject: str | list[str] = "", is_yahoo: bool = False) -> str:
     """Build SUBJECT search clause."""
@@ -562,6 +576,7 @@ async def _execute_uid_search(account: IMAP4_SSL, query: str) -> tuple[str, list
             return res.result, res.lines
     except (AttributeError, TypeError):
         pass
+
     res = await account.search(query, charset=None)
     return res.result, res.lines
 

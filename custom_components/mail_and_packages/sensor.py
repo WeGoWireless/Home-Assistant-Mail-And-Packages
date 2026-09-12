@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.components.sensor import (
     RestoreSensor,
+    SensorDeviceClass,
     SensorEntityDescription,
 )
 from homeassistant.config_entries import ConfigEntry
@@ -48,6 +49,24 @@ _LOGGER = logging.getLogger(__name__)
 DELIVERED_SUFFIXES = {"delivered"}
 
 
+IMAP_HEALTH_SENSORS = {
+    "imap_health": SensorEntityDescription(
+        key="imap_health",
+        name="Mail and Packages IMAP Health",
+    ),
+    "last_imap_check": SensorEntityDescription(
+        key="last_imap_check",
+        name="Mail and Packages Last IMAP Check",
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+    "last_successful_imap_scan": SensorEntityDescription(
+        key="last_successful_imap_scan",
+        name="Mail and Packages Last Successful IMAP Scan",
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+}
+
+
 async def async_setup_entry(
     hass,
     entry: MailAndPackagesConfigEntry,
@@ -68,7 +87,91 @@ async def async_setup_entry(
         for value in IMAGE_SENSORS.values()
     )
 
+    sensors.extend(
+        ImapHealthSensor(entry, value, coordinator)
+        for value in IMAP_HEALTH_SENSORS.values()
+    )
+
     async_add_entities(sensors, False)
+
+
+class ImapHealthSensor(CoordinatorEntity, RestoreSensor):
+    """Representation of an IMAP health sensor."""
+
+    def __init__(
+        self,
+        config: ConfigEntry,
+        sensor_description: SensorEntityDescription,
+        coordinator: Any,
+    ):
+        """Initialize the sensor."""
+        super().__init__(coordinator)
+        self.entity_description = sensor_description
+        self.coordinator = coordinator
+        self._config = config
+        self._name = sensor_description.name
+        self.type = sensor_description.key
+        self._host = config.data[CONF_HOST]
+        self._unique_id = self._config.entry_id
+
+    async def async_added_to_hass(self) -> None:
+        """Handle entity added to Home Assistant."""
+        await super().async_added_to_hass()
+        if (sensor_data := await self.async_get_last_sensor_data()) is not None:
+            self._attr_native_value = sensor_data.native_value
+
+    @property
+    def device_info(self) -> dict:
+        """Return device information."""
+        return {
+            "connections": {(DOMAIN, self._unique_id)},
+            "name": self._host,
+            "manufacturer": "IMAP E-Mail",
+            "sw_version": VERSION,
+        }
+
+    @property
+    def unique_id(self) -> str:
+        """Return unique ID."""
+        return f"sensor_{self._host}_{self.type}_{self._unique_id}"
+
+    @property
+    def name(self) -> str:
+        """Return sensor name."""
+        return self._name
+
+    @property
+    def native_value(self) -> Any:
+        """Return sensor state."""
+        if self.coordinator.data is None:
+            return getattr(self, "_attr_native_value", None)
+
+        value = self.coordinator.data.get(self.type)
+
+        if value is not None:
+            self._attr_native_value = value
+
+        return getattr(self, "_attr_native_value", None)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        """Return IMAP health attributes."""
+        if self.type != "imap_health" or self.coordinator.data is None:
+            return {}
+
+        return {
+            "scan_duration": self.coordinator.data.get("imap_scan_duration"),
+            "last_error": self.coordinator.data.get("imap_last_error"),
+            "last_imap_check": self.coordinator.data.get("last_imap_check"),
+            "last_successful_scan": self.coordinator.data.get(
+                "last_successful_imap_scan"
+            ),
+        }
+
+    @property
+    def should_poll(self) -> bool:
+        """Coordinator handles updates."""
+        return False
 
 
 class PackagesSensor(CoordinatorEntity, RestoreSensor):

@@ -440,6 +440,7 @@ class GenericShipper(Shipper):
 
         if server_response == "OK" and sdata[0]:
             raw_ids = sdata[0].split()
+
             _LOGGER.debug(
                 "Found %d matching email IDs for %s: %s",
                 len(raw_ids),
@@ -449,6 +450,7 @@ class GenericShipper(Shipper):
             verified_ids = await self._verify_matched_subjects(
                 account, raw_ids, sensor_type, subjects, cache
             )
+
             filtered_new_ids = self._filter_unique_ids(verified_ids, unique_email_ids)
 
             if filtered_new_ids:
