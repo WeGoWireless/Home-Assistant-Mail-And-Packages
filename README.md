@@ -51,6 +51,18 @@ Mail and Packages is available in the [HACS](https://hacs.xyz) default store. Se
 
 Copy the `custom_components/mail_and_packages` folder into your Home Assistant `custom_components` directory and restart.
 
+## Microsoft OAuth — optional tenant ID
+
+For a single-tenant Microsoft Entra application, select **OAuth2 - Microsoft (Outlook/Exchange)** in the Mail and Packages setup or reconfiguration flow, then enter the application's **Directory (tenant) ID** in the optional **Microsoft Tenant ID** field. Use the GUID from the app registration overview, not the Application (client) ID.
+
+- Leave the field empty for the existing Microsoft `common` endpoints.
+- The tenant is stored with the local integration entry and is used for authorization, code exchange and token refresh.
+- To update an existing account, use **Settings → Devices & services → Mail and Packages → Reconfigure** (or enter the tenant when prompted during reauthentication). Complete Microsoft authorization if requested. Keep the same mail host, username and application credentials; do not delete or add a new integration entry.
+- The existing Home Assistant Application Credentials client ID and secret remain separate. Do not hardcode tenant IDs or credentials into the source.
+- If you previously edited `application_credentials.py` manually, set the same tenant ID in the new field after installing the updated integration. Back up Home Assistant first.
+
+Google OAuth and password-based IMAP do not use this field.
+
 ## Support & Documentation
 
 | Resource | Link |

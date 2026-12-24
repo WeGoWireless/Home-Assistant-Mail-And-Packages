@@ -33,6 +33,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from . import const
+from .application_credentials import oauth_configuration
 from .const import (
     ATTR_USPS_IMAGE,
     AUTH_TYPE_PASSWORD,
@@ -43,6 +44,7 @@ from .const import (
     CONF_FOLDER,
     CONF_IMAP_SECURITY,
     CONF_IMAP_TIMEOUT,
+    CONF_MICROSOFT_TENANT_ID,
     DEFAULT_CUSTOM_DAYS,
     DEFAULT_EXCHANGE_MODE,
     DEFAULT_IMAP_TIMEOUT,
@@ -125,15 +127,13 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
         Assistant starts a reauth flow instead of retrying forever.
         """
         try:
-            self.hass.data.setdefault(DOMAIN, {})
-            self.hass.data[DOMAIN]["oauth_provider"] = auth_type
-
-            implementation = (
-                await config_entry_oauth2_flow.async_get_config_entry_implementation(
+            with oauth_configuration(
+                auth_type, self.config_entry.data.get(CONF_MICROSOFT_TENANT_ID, "")
+            ):
+                implementation = await config_entry_oauth2_flow.async_get_config_entry_implementation(
                     self.hass,
                     self.config_entry,
                 )
-            )
             session = config_entry_oauth2_flow.OAuth2Session(
                 self.hass,
                 self.config_entry,
@@ -191,9 +191,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                     if self._data:
                         self._data["imap_health"] = "Error"
                         self._data["last_imap_check"] = scan_attempt
-                        self._data["imap_scan_duration"] = round(
-                            monotonic() - start, 2
-                        )
+                        self._data["imap_scan_duration"] = round(monotonic() - start, 2)
                         self._data["imap_last_error"] = str(error)
                         return self._data
 
@@ -236,9 +234,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 )
                 return self._data
 
-            raise UpdateFailed(
-                "Scan timed out and no prior data available"
-            ) from None
+            raise UpdateFailed("Scan timed out and no prior data available") from None
 
     async def process_emails(self, hass: HomeAssistant, config: dict) -> dict:
         """Process emails and update sensors."""

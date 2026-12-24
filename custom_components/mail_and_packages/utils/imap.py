@@ -303,10 +303,7 @@ def _build_address_clause(
 
     if header:
         if is_exchange:
-            parts = [
-                f'OR HEADER "{header}" "{a}" HEADER FROM "{a}"'
-                for a in address
-            ]
+            parts = [f'OR HEADER "{header}" "{a}" HEADER FROM "{a}"' for a in address]
             if len(parts) == 1:
                 return parts[0]
 
@@ -331,6 +328,7 @@ def _build_address_clause(
     joined = " ".join(direct_parts)
 
     return f"({or_prefix} {joined})" if is_yahoo else f"{or_prefix} {joined}"
+
 
 def _build_subject_clause(subject: str | list[str] = "", is_yahoo: bool = False) -> str:
     """Build SUBJECT search clause."""
@@ -679,7 +677,13 @@ async def _email_search_single_folder(
     """Execute search on a single folder mailbox."""
     if not is_batched:
         _unused, search = build_search(
-            address, date, subject_search, body_search, header, is_yahoo=is_yahoo, is_exchange=is_exchange
+            address,
+            date,
+            subject_search,
+            body_search,
+            header,
+            is_yahoo=is_yahoo,
+            is_exchange=is_exchange,
         )
         try:
             result, lines = await _execute_uid_search(account, search)
@@ -720,7 +724,13 @@ async def _email_search_multi_folder(
     """Execute search across multiple folders."""
     if not is_batched:
         _unused, search = build_search(
-            address, date, subject_search, body_search, header, is_yahoo=is_yahoo, is_exchange=is_exchange
+            address,
+            date,
+            subject_search,
+            body_search,
+            header,
+            is_yahoo=is_yahoo,
+            is_exchange=is_exchange,
         )
         try:
             uids = await _execute_single_search(account, search)
