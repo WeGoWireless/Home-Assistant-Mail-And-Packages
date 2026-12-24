@@ -1,5 +1,10 @@
 """Application credentials for Mail and Packages."""
 
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from homeassistant.components.application_credentials import (
     AuthImplementation,
     AuthorizationServer,
@@ -8,7 +13,7 @@ from homeassistant.components.application_credentials import (
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_entry_oauth2_flow
 
-from .const import DOMAIN
+from .const import AUTH_TYPE_OAUTH_MICROSOFT, DOMAIN
 
 OAUTH_SERVERS = {
     "oauth2_microsoft": AuthorizationServer(
@@ -22,15 +27,65 @@ OAUTH_SERVERS = {
 }
 
 
+# Home Assistant creates a fresh implementation from application credentials
+# while resolving a flow or an existing entry. Keep the parameters local to
+# that task rather than storing the last selected provider/tenant globally.
+_OAUTH_CONFIGURATION: ContextVar[tuple[str, str] | None] = ContextVar(
+    "mail_and_packages_oauth_configuration", default=None
+)
+
+
+def normalize_microsoft_tenant_id(value: str) -> str:
+    """Return a canonical tenant ID, or an empty string for the common endpoint."""
+    if not isinstance(value, str):
+        raise ValueError("Invalid Microsoft tenant ID")
+    value = value.strip().lower()
+    if not value:
+        return ""
+    if not re.fullmatch(
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+        value,
+    ):
+        raise ValueError("Invalid Microsoft tenant ID")
+    return value
+
+
+@contextmanager
+def oauth_configuration(provider: str, tenant_id: str = "") -> Iterator[None]:
+    """Scope OAuth implementation selection to one flow or existing entry."""
+    tenant = (
+        normalize_microsoft_tenant_id(tenant_id)
+        if provider == AUTH_TYPE_OAUTH_MICROSOFT
+        else ""
+    )
+    token = _OAUTH_CONFIGURATION.set((provider, tenant))
+    try:
+        yield
+    finally:
+        _OAUTH_CONFIGURATION.reset(token)
+
+
 async def async_get_auth_implementation(
     hass: HomeAssistant,
     auth_domain: str,
     credential: ClientCredential,
 ) -> config_entry_oauth2_flow.AbstractOAuth2Implementation:
     """Return auth implementation based on provider selected in config flow."""
-    # Config flow stores the selected provider before triggering OAuth
-    provider = hass.data[DOMAIN]["oauth_provider"]
+    configuration = _OAUTH_CONFIGURATION.get()
+    if configuration is None:
+        # Compatibility for callers outside the integration's scoped flows.
+        # Never use a tenant from another config entry.
+        provider = hass.data.get(DOMAIN, {}).get("oauth_provider")
+        tenant = ""
+    else:
+        provider, tenant = configuration
     server = OAUTH_SERVERS[provider]
+    if provider == AUTH_TYPE_OAUTH_MICROSOFT and tenant:
+        base_url = f"https://login.microsoftonline.com/{tenant}/oauth2/v2.0"
+        server = AuthorizationServer(
+            authorize_url=f"{base_url}/authorize",
+            token_url=f"{base_url}/token",
+        )
 
     return AuthImplementation(
         hass,

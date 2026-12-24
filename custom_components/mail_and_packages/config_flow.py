@@ -22,6 +22,10 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_entry_oauth2_flow, selector
 
+from .application_credentials import (
+    normalize_microsoft_tenant_id,
+    oauth_configuration,
+)
 from .const import (
     AMAZON_DOMAINS,
     AUTH_TYPE_OAUTH_GOOGLE,
@@ -52,6 +56,7 @@ from .const import (
     CONF_IMAGE_SECURITY,
     CONF_IMAP_SECURITY,
     CONF_IMAP_TIMEOUT,
+    CONF_MICROSOFT_TENANT_ID,
     CONF_PATH,
     CONF_POST_DE_CUSTOM_IMG,
     CONF_POST_DE_CUSTOM_IMG_FILE,
@@ -478,6 +483,14 @@ def _get_schema_imap(user_input: list, default_dict: list) -> Any:
             cv.string
         )
 
+    if auth_type == AUTH_TYPE_OAUTH_MICROSOFT:
+        schema[
+            vol.Optional(
+                CONF_MICROSOFT_TENANT_ID,
+                default=_get_default(CONF_MICROSOFT_TENANT_ID, ""),
+            )
+        ] = cv.string
+
     schema.update(
         {
             vol.Required(
@@ -528,12 +541,15 @@ async def _get_schema_step_2(
     )
     if entry and uses_oauth:
         try:
-            implementation = (
-                await config_entry_oauth2_flow.async_get_config_entry_implementation(
-                    hass,
-                    entry,
+            with oauth_configuration(
+                auth_type, entry.data.get(CONF_MICROSOFT_TENANT_ID, "")
+            ):
+                implementation = (
+                    await config_entry_oauth2_flow.async_get_config_entry_implementation(
+                        hass,
+                        entry,
+                    )
                 )
-            )
             session = config_entry_oauth2_flow.OAuth2Session(
                 hass,
                 entry,
@@ -951,6 +967,28 @@ class MailAndPackagesFlowHandler(
         self._data = {}
         self._errors = {}
 
+    def _validate_tenant(self) -> bool:
+        """Validate Microsoft tenant input before starting an OAuth request."""
+        if self._data.get(CONF_AUTH_TYPE) != AUTH_TYPE_OAUTH_MICROSOFT:
+            self._data.pop(CONF_MICROSOFT_TENANT_ID, None)
+            return True
+        try:
+            self._data[CONF_MICROSOFT_TENANT_ID] = normalize_microsoft_tenant_id(
+                self._data.get(CONF_MICROSOFT_TENANT_ID, "")
+            )
+        except ValueError:
+            self._errors[CONF_MICROSOFT_TENANT_ID] = "invalid_microsoft_tenant_id"
+            return False
+        return True
+
+    async def async_step_pick_implementation(self, user_input=None):
+        """Resolve OAuth credentials with this flow's provider and tenant."""
+        with oauth_configuration(
+            self._data.get(CONF_AUTH_TYPE, AUTH_TYPE_PASSWORD),
+            self._data.get(CONF_MICROSOFT_TENANT_ID, ""),
+        ):
+            return await super().async_step_pick_implementation(user_input)
+
     async def async_step_user(self, user_input=None):
         """Handle a flow initialized by the user."""
         self._errors = {}
@@ -979,16 +1017,31 @@ class MailAndPackagesFlowHandler(
         if user_input is not None:
             self._data.update(user_input)
             if auth_type != AUTH_TYPE_PASSWORD:
-                return await self.async_step_pick_implementation()
-
-            self._errors = await _validate_login(self.hass, self._data)
-            if not self._errors:
-                return self.async_update_reload_and_abort(
-                    self._entry,
-                    data=self._data,
-                )
+                if self._validate_tenant():
+                    return await self.async_step_pick_implementation()
+            else:
+                self._errors = await _validate_login(self.hass, self._data)
+                if not self._errors:
+                    return self.async_update_reload_and_abort(
+                        self._entry,
+                        data=self._data,
+                    )
 
         if auth_type != AUTH_TYPE_PASSWORD:
+            if auth_type == AUTH_TYPE_OAUTH_MICROSOFT:
+                schema = vol.Schema(
+                    {
+                        vol.Optional(
+                            CONF_MICROSOFT_TENANT_ID,
+                            default=self._data.get(CONF_MICROSOFT_TENANT_ID, ""),
+                        ): cv.string,
+                    }
+                )
+                return self.async_show_form(
+                    step_id="reauth_confirm",
+                    data_schema=schema,
+                    errors=self._errors,
+                )
             return self.async_show_form(step_id="reauth_confirm")
 
         schema = vol.Schema(
@@ -1009,11 +1062,10 @@ class MailAndPackagesFlowHandler(
             self._data.update(user_input)
             auth_type = self._data.get(CONF_AUTH_TYPE, AUTH_TYPE_PASSWORD)
 
+            if not self._validate_tenant():
+                return await self._show_imap_form(user_input)
             if auth_type != AUTH_TYPE_PASSWORD:
-                # OAuth2 flow: store provider and auto-fill IMAP defaults
                 self._data[CONF_VERIFY_SSL] = True
-                self.hass.data.setdefault(DOMAIN, {})
-                self.hass.data[DOMAIN]["oauth_provider"] = auth_type
                 return await self.async_step_pick_implementation()
 
             # Password flow: validate login
@@ -1067,7 +1119,11 @@ class MailAndPackagesFlowHandler(
                 CONF_VERIFY_SSL: False,
             },
         )
-        defaults[CONF_AUTH_TYPE] = auth_type
+        defaults = {
+            **defaults,
+            CONF_AUTH_TYPE: auth_type,
+            CONF_MICROSOFT_TENANT_ID: self._data.get(CONF_MICROSOFT_TENANT_ID, ""),
+        }
 
         return self.async_show_form(
             step_id="imap_config",
@@ -1303,14 +1359,15 @@ class MailAndPackagesFlowHandler(
             return None
 
         try:
-            self.hass.data.setdefault(DOMAIN, {})
-            self.hass.data[DOMAIN]["oauth_provider"] = auth_type
-            implementation = (
-                await config_entry_oauth2_flow.async_get_config_entry_implementation(
-                    self.hass,
-                    self._entry,
+            with oauth_configuration(
+                auth_type, self._entry.data.get(CONF_MICROSOFT_TENANT_ID, "")
+            ):
+                implementation = (
+                    await config_entry_oauth2_flow.async_get_config_entry_implementation(
+                        self.hass,
+                        self._entry,
+                    )
                 )
-            )
             session = config_entry_oauth2_flow.OAuth2Session(
                 self.hass,
                 self._entry,
@@ -1331,6 +1388,8 @@ class MailAndPackagesFlowHandler(
             self._data.update(user_input)
             auth_type = self._data.get(CONF_AUTH_TYPE, AUTH_TYPE_PASSWORD)
 
+            if not self._validate_tenant():
+                return await self._show_reconfig_imap_form(user_input)
             if auth_type != AUTH_TYPE_PASSWORD:
                 token = None
                 if (
@@ -1339,6 +1398,11 @@ class MailAndPackagesFlowHandler(
                     and self._entry.data.get(CONF_HOST) == self._data.get(CONF_HOST)
                     and self._entry.data.get(CONF_USERNAME)
                     == self._data.get(CONF_USERNAME)
+                    and (
+                        auth_type != AUTH_TYPE_OAUTH_MICROSOFT
+                        or self._entry.data.get(CONF_MICROSOFT_TENANT_ID, "")
+                        == self._data.get(CONF_MICROSOFT_TENANT_ID, "")
+                    )
                     and "token" in self._data
                 ):
                     # Nothing OAuth-relevant changed, so a consent round-trip can
@@ -1362,8 +1426,6 @@ class MailAndPackagesFlowHandler(
                     return self.async_abort(reason="reconfigure_successful")
 
                 self._data[CONF_VERIFY_SSL] = True
-                self.hass.data.setdefault(DOMAIN, {})
-                self.hass.data[DOMAIN]["oauth_provider"] = auth_type
                 return await self.async_step_pick_implementation()
 
             self._errors = await _validate_login(self.hass, self._data)
@@ -1405,6 +1467,7 @@ class MailAndPackagesFlowHandler(
             },
         )
 
+        defaults = dict(defaults)
         defaults[CONF_HOST] = self._entry.data.get(CONF_HOST, defaults.get(CONF_HOST))
         defaults[CONF_USERNAME] = self._entry.data.get(
             CONF_USERNAME,
@@ -1415,6 +1478,9 @@ class MailAndPackagesFlowHandler(
             defaults.get(CONF_PASSWORD),
         )
         defaults[CONF_AUTH_TYPE] = auth_type
+        defaults[CONF_MICROSOFT_TENANT_ID] = self._data.get(
+            CONF_MICROSOFT_TENANT_ID, ""
+        )
 
         return self.async_show_form(
             step_id="reconfig_imap",

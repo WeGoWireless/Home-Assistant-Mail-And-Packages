@@ -12,7 +12,7 @@ from .entity import MailandPackagesBinarySensorEntityDescription
 
 DOMAIN = "mail_and_packages"
 DOMAIN_DATA = f"{DOMAIN}_data"
-VERSION = "0.5.32-wego.1"
+VERSION = "0.5.32-wego.4"
 ISSUE_URL = "http://github.com/moralmunky/Home-Assistant-Mail-And-Packages"
 PLATFORM = "sensor"
 PLATFORMS = ["binary_sensor", "camera", "sensor"]
@@ -2289,6 +2289,7 @@ SHIPPERS = [
 
 # Authentication types
 CONF_AUTH_TYPE = "auth_type"
+CONF_MICROSOFT_TENANT_ID = "microsoft_tenant_id"
 AUTH_TYPE_PASSWORD = "password"
 AUTH_TYPE_OAUTH_MICROSOFT = "oauth2_microsoft"
 AUTH_TYPE_OAUTH_GOOGLE = "oauth2_google"
