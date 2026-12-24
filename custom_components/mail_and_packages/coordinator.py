@@ -130,11 +130,9 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
             with oauth_configuration(
                 auth_type, self.config_entry.data.get(CONF_MICROSOFT_TENANT_ID, "")
             ):
-                implementation = (
-                    await config_entry_oauth2_flow.async_get_config_entry_implementation(
-                        self.hass,
-                        self.config_entry,
-                    )
+                implementation = await config_entry_oauth2_flow.async_get_config_entry_implementation(
+                    self.hass,
+                    self.config_entry,
                 )
             session = config_entry_oauth2_flow.OAuth2Session(
                 self.hass,
@@ -193,9 +191,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                     if self._data:
                         self._data["imap_health"] = "Error"
                         self._data["last_imap_check"] = scan_attempt
-                        self._data["imap_scan_duration"] = round(
-                            monotonic() - start, 2
-                        )
+                        self._data["imap_scan_duration"] = round(monotonic() - start, 2)
                         self._data["imap_last_error"] = str(error)
                         return self._data
 
@@ -238,9 +234,7 @@ class MailDataUpdateCoordinator(DataUpdateCoordinator):
                 )
                 return self._data
 
-            raise UpdateFailed(
-                "Scan timed out and no prior data available"
-            ) from None
+            raise UpdateFailed("Scan timed out and no prior data available") from None
 
     async def process_emails(self, hass: HomeAssistant, config: dict) -> dict:
         """Process emails and update sensors."""

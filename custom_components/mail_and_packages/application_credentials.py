@@ -38,7 +38,8 @@ _OAUTH_CONFIGURATION: ContextVar[tuple[str, str] | None] = ContextVar(
 def normalize_microsoft_tenant_id(value: str) -> str:
     """Return a canonical tenant ID, or an empty string for the common endpoint."""
     if not isinstance(value, str):
-        raise ValueError("Invalid Microsoft tenant ID")
+        # Keep malformed input on the same validation-error path as invalid GUIDs.
+        raise ValueError("Invalid Microsoft tenant ID")  # noqa: TRY004
     value = value.strip().lower()
     if not value:
         return ""

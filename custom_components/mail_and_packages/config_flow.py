@@ -544,11 +544,9 @@ async def _get_schema_step_2(
             with oauth_configuration(
                 auth_type, entry.data.get(CONF_MICROSOFT_TENANT_ID, "")
             ):
-                implementation = (
-                    await config_entry_oauth2_flow.async_get_config_entry_implementation(
-                        hass,
-                        entry,
-                    )
+                implementation = await config_entry_oauth2_flow.async_get_config_entry_implementation(
+                    hass,
+                    entry,
                 )
             session = config_entry_oauth2_flow.OAuth2Session(
                 hass,
@@ -1362,11 +1360,9 @@ class MailAndPackagesFlowHandler(
             with oauth_configuration(
                 auth_type, self._entry.data.get(CONF_MICROSOFT_TENANT_ID, "")
             ):
-                implementation = (
-                    await config_entry_oauth2_flow.async_get_config_entry_implementation(
-                        self.hass,
-                        self._entry,
-                    )
+                implementation = await config_entry_oauth2_flow.async_get_config_entry_implementation(
+                    self.hass,
+                    self._entry,
                 )
             session = config_entry_oauth2_flow.OAuth2Session(
                 self.hass,
